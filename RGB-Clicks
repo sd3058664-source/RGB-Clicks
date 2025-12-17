@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>RGB Clickers</title>
+
+<style>
+body{
+  margin:0;
+  background:#000;
+  font-family:Arial;
+  text-align:center;
+  overflow-y:auto;
+  color:#fff;
+  user-select:none
+}
+canvas{position:fixed;inset:0;z-index:-1}
+.bw{
+  font-weight:bold;
+  background:linear-gradient(90deg,#fff,#ccc,#000,#ccc,#fff);
+  background-size:300%;
+  -webkit-background-clip:text;
+  -webkit-text-fill-color:transparent;
+  animation:slide 3s linear infinite
+}
+@keyframes slide{from{background-position:0%}to{background-position:300%}}
+#game{padding-top:15px}
+button,#clicker,.upgrade{cursor:pointer;border-radius:6px}
+button{padding:10px 18px;border:none;margin:6px}
+#clicker{
+  width:180px;height:180px;margin:25px auto;border-radius:50%;
+  background:radial-gradient(circle,#fff,#bbb);
+  box-shadow:0 0 20px #fff;
+  transition:transform .18s, box-shadow .18s
+}
+#clicker:active{transform:scale(.88);box-shadow:0 0 35px #fff}
+.upgrade{border:2px solid #eee;padding:10px;margin:8px;display:inline-block}
+.upgrade:hover{background:rgba(255,255,255,.08)}
+#settings{
+  position:fixed;top:10px;right:10px;
+  background:#111;border:1px solid #444;
+  padding:10px;display:none;z-index:5
+}
+label{display:block;margin:6px 0}
+input{width:120px}
+</style>
+</head>
+
+<body>
+<canvas id="bg"></canvas>
+
+<div id="game">
+<button id="openSchoology">New Tab</button>
+<button id="settingsBtn">Settings</button>
+<button id="resetDots">Reset Background</button>
+
+<h1 class="bw">RGB Clickers</h1>
+<h2 class="bw">Clicks: <span id="clicks">0</span></h2>
+<h3 class="bw">CPS: <span id="cps">0</span></h3>
+<h3 class="bw">Multiplier: <span id="mult">1x</span></h3>
+
+<div id="clicker"></div>
+
+<h3 class="bw">Upgrades</h3>
+<div class="upgrade bw" id="power1">+1 Click Power (50)</div>
+<div class="upgrade bw" id="power10">+10 Click Power (1000)</div>
+<div class="upgrade bw" id="cps1">+1 CPS (150)</div>
+<div class="upgrade bw" id="cpsMult">CPS ×2 (2000)</div>
+<div class="upgrade bw" id="crit">Crit Chance +5% (2500)</div>
+<div class="upgrade bw" id="auto">Auto Clicker +5 CPS (5000)</div>
+<div class="upgrade bw" id="rebirth">REBIRTH (1,000,000)</div>
+
+<div class="upgrade bw" id="megaClick">Mega Click (12,000)</div>
+<div class="upgrade bw" id="ultraMult">Ultra Multiplier +1x (50,000)</div>
+
+<div class="upgrade bw" id="superPower">Super Click Power +50 (100,000)</div>
+<div class="upgrade bw" id="hyperCps">Hyper CPS +100 (250,000)</div>
+<div class="upgrade bw" id="critMaster">Crit Master +25% (300,000)</div>
+<div class="upgrade bw" id="clickStorm">Click Storm (10s) (400,000)</div>
+<div class="upgrade bw" id="infiniteClick">Infinite Clicks (5s) (750,000)</div>
+<div class="upgrade bw" id="voidMult">Void Multiplier ×5 (2,000,000)</div>
+</div>
+
+<div id="settings">
+<h3>Account</h3>
+<label>User <input id="accUser"></label>
+<label>Pass <input id="accPass" type="password"></label>
+<button id="createAcc">Create / Login</button>
+<p id="accStatus" style="font-size:12px"></p>
+<hr>
+
+<h3>Background</h3>
+<label>Balls <input type="range" id="ballCount" min="50" max="600" value="200"></label>
+<label>Speed <input type="range" id="ballSpeed" min="0.1" max="2" step="0.1" value="0.4"></label>
+<label>Mouse Effect
+<select id="mouseMode">
+<option value="repel">Repel</option>
+<option value="attract">Attract</option>
+<option value="none">None</option>
+</select></label>
+<label>Theme
+<select id="colorTheme">
+<option value="bw">Black & White</option>
+<option value="rainbow">Rainbow</option>
+</select></label>
+</div>
+
+<script>
+const el=id=>document.getElementById(id);
+const cleverLink="https://clever.com";
+
+/* ===== THEME HANDLER ===== */
+function applyTheme(){
+ document.querySelectorAll('.bw').forEach(t=>{
+  if(colorTheme==='rainbow'){
+   t.style.background =
+    'linear-gradient(90deg, red, orange, yellow, green, cyan, blue, violet)';
+   t.style.backgroundSize='400%';
+  }else{
+   t.style.background =
+    'linear-gradient(90deg,#fff,#ccc,#000,#ccc,#fff)';
+   t.style.backgroundSize='300%';
+  }
+  t.style.webkitBackgroundClip='text';
+  t.style.webkitTextFillColor='transparent';
+ });
+}
+
+/* ===== GAME STATE ===== */
+let clicks=0,clickPower=1,cps=0,mult=1;
+let critChance=0,megaClicks=0,infiniteClicks=false;
+let currentUser=null;
+
+/* ===== SAVE / LOAD ===== */
+function save(){
+ if(!currentUser)return;
+ localStorage.setItem('rgb_user_'+currentUser,JSON.stringify({
+  clicks,clickPower,cps,mult,critChance
+ }));
+}
+function load(){
+ const d=JSON.parse(localStorage.getItem('rgb_user_'+currentUser));
+ if(!d)return;
+ clicks=d.clicks||0;
+ clickPower=d.clickPower||1;
+ cps=d.cps||0;
+ mult=d.mult||1;
+ critChance=d.critChance||0;
+}
+
+/* ===== ACCOUNT ===== */
+el('createAcc').onclick=()=>{
+ const u=el('accUser').value.trim();
+ const p=el('accPass').value;
+ if(!u||!p)return el('accStatus').textContent='Enter info';
+ const key='rgb_account_'+u;
+ const acc=JSON.parse(localStorage.getItem(key));
+ if(!acc){
+  localStorage.setItem(key,JSON.stringify({password:p}));
+ }else if(acc.password!==p){
+  return el('accStatus').textContent='Wrong password';
+ }
+ currentUser=u;
+ localStorage.setItem('rgb_last_user',u);
+ load();update();applyTheme();
+ el('accStatus').textContent='Logged in';
+};
+
+/* ===== UI ===== */
+function update(){
+ el('clicks').textContent=Math.floor(clicks);
+ el('cps').textContent=cps;
+ el('mult').textContent=mult+'x';
+ save();
+}
+
+/* ===== BUTTONS ===== */
+el('settingsBtn').onclick=()=>{
+ el('settings').style.display=
+  el('settings').style.display==='block'?'none':'block';
+};
+el('openSchoology').onclick=()=>window.open(cleverLink,'_blank');
+
+/* ===== CLICKER ===== */
+el('clicker').onclick=()=>{
+ let gain=clickPower*mult;
+ if(megaClicks>0){gain*=5;megaClicks--;}
+ if(Math.random()<critChance)gain*=2;
+ clicks+= infiniteClicks ? gain*100 : gain;
+ update();
+};
+
+/* ===== UPGRADES ===== */
+el('power1').onclick=()=>{if(clicks>=50){clicks-=50;clickPower++;update()}};
+el('power10').onclick=()=>{if(clicks>=1000){clicks-=1000;clickPower+=10;update()}};
+el('cps1').onclick=()=>{if(clicks>=150){clicks-=150;cps++;update()}};
+el('cpsMult').onclick=()=>{if(clicks>=2000){clicks-=2000;cps=Math.max(1,cps*2);update()}};
+el('crit').onclick=()=>{if(clicks>=2500){clicks-=2500;critChance+=.05;update()}};
+el('auto').onclick=()=>{if(clicks>=5000){clicks-=5000;cps+=5;update()}};
+el('rebirth').onclick=()=>{if(clicks>=1e6){clicks=0;clickPower=1;cps=0;mult*=2;update()}};
+el('megaClick').onclick=()=>{if(clicks>=12000){clicks-=12000;megaClicks=5;update()}};
+el('ultraMult').onclick=()=>{if(clicks>=50000){clicks-=50000;mult++;update()}};
+el('superPower').onclick=()=>{if(clicks>=100000){clicks-=100000;clickPower+=50;update()}};
+el('hyperCps').onclick=()=>{if(clicks>=250000){clicks-=250000;cps+=100;update()}};
+el('critMaster').onclick=()=>{if(clicks>=300000){clicks-=300000;critChance+=.25;update()}};
+el('clickStorm').onclick=()=>{if(clicks>=400000){clicks-=400000;cps+=200;update();setTimeout(()=>{cps-=200;update()},10000)}};
+el('infiniteClick').onclick=()=>{if(clicks>=750000){clicks-=750000;infiniteClicks=true;setTimeout(()=>infiniteClicks=false,5000)}};
+el('voidMult').onclick=()=>{if(clicks>=2000000){clicks-=2000000;mult*=5;update()}};
+
+/* ===== CPS ===== */
+setInterval(()=>{clicks+=cps*mult;update()},1000);
+
+/* ===== BACKGROUND BALLS ===== */
+const canvas=el('bg'),ctx=canvas.getContext('2d');
+let w,h,dotCount=200,baseSpeed=.4,mouseMode='repel',colorTheme='bw';
+let mouse={x:-9999,y:-9999},dots=[],hue=0;
+
+function resize(){w=canvas.width=innerWidth;h=canvas.height=innerHeight}
+resize();window.onresize=resize;
+window.onmousemove=e=>{mouse.x=e.clientX;mouse.y=e.clientY};
+
+function makeDots(){
+ dots=Array.from({length:dotCount},()=>({
+  x:Math.random()*w,y:Math.random()*h,
+  dx:(Math.random()-.5)*baseSpeed,
+  dy:(Math.random()-.5)*baseSpeed,
+  r:Math.random()*2+1
+ }));
+}
+makeDots();el('resetDots').onclick=makeDots;
+
+function anim(){
+ hue=(hue+0.6)%360;
+ ctx.fillStyle='rgba(0,0,0,0.25)';
+ ctx.fillRect(0,0,w,h);
+ dots.forEach(d=>{
+  let dx=d.x-mouse.x,dy=d.y-mouse.y,dist=Math.hypot(dx,dy)||1;
+  if(dist<120&&mouseMode!=='none'){
+   let f=(mouseMode==='repel'?1:-1)*.03;
+   d.dx+=dx/dist*f; d.dy+=dy/dist*f;
+  }
+  d.x+=d.dx; d.y+=d.dy;
+  d.dx*=.99; d.dy*=.99;
+  if(d.x<0||d.x>w)d.dx*=-1;
+  if(d.y<0||d.y>h)d.dy*=-1;
+  ctx.fillStyle=colorTheme==='rainbow'
+   ?`hsla(${hue+d.x*.1},100%,70%,0.9)`
+   :'rgba(255,255,255,0.85)';
+  ctx.beginPath();
+  ctx.arc(d.x,d.y,d.r,0,Math.PI*2);
+  ctx.fill();
+ });
+ requestAnimationFrame(anim);
+}
+anim();
+
+/* ===== SETTINGS ===== */
+el('ballCount').oninput=e=>{dotCount=+e.target.value;makeDots()};
+el('ballSpeed').oninput=e=>{baseSpeed=+e.target.value;makeDots()};
+el('mouseMode').onchange=e=>mouseMode=e.target.value;
+el('colorTheme').onchange=e=>{
+ colorTheme=e.target.value;
+ applyTheme();
+};
+
+/* ===== AUTO LOGIN ===== */
+const last=localStorage.getItem('rgb_last_user');
+if(last){currentUser=last;load();update();}
+applyTheme();
+</script>
+</body>
+</html>
